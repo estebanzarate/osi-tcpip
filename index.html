@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSI y TCP/IP Interactivo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Layout: layer stack with TCP/IP brackets on the left, detail panel on the right; second tab walks through encapsulation. */
+:root {
+  --base: #1e1e2e; --mantle: #181825; --crust: #11111b;
+  --s0: #313244; --s1: #45475a; --o0: #7f849c;
+  --text: #cdd6f4; --sub: #a6adc8;
+  --c7: #cba6f7; --c6: #89b4fa; --c5: #74c7ec; --c4: #94e2d5; --c3: #a6e3a1; --c2: #f9e2af; --c1: #fab387;
+  --font-display: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --base: #eff1f5; --mantle: #e6e9ef; --crust: #dce0e8;
+    --s0: #ccd0da; --s1: #bcc0cc; --o0: #7c7f93;
+    --text: #4c4f69; --sub: #5c5f77;
+    --c7: #8839ef; --c6: #1e66f5; --c5: #209fb5; --c4: #179299; --c3: #40a02b; --c2: #df8e1d; --c1: #fe640b;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --base: #eff1f5; --mantle: #e6e9ef; --crust: #dce0e8;
+  --s0: #ccd0da; --s1: #bcc0cc; --o0: #7c7f93;
+  --text: #4c4f69; --sub: #5c5f77;
+  --c7: #8839ef; --c6: #1e66f5; --c5: #209fb5; --c4: #179299; --c3: #40a02b; --c2: #df8e1d; --c1: #fe640b;
+  color-scheme: light;
+}
+* { box-sizing: border-box; border-radius: 0; }
+body {
+  margin: 0; background: var(--base); color: var(--text);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+h1 { font: 700 clamp(1.5rem, 3.4vw, 2.1rem)/1.15 var(--font-display); letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
+.lede { color: var(--sub); max-width: 64ch; margin: 0 0 22px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--c5); outline-offset: 2px; }
+
+.tabs { display: flex; border-bottom: 1px solid var(--s1); margin-bottom: 24px; overflow-x: auto; }
+.tab {
+  font: 600 13px var(--font-display); text-transform: uppercase; letter-spacing: 0.08em;
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  padding: 10px 18px; color: var(--sub); cursor: pointer; white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--c4); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.colhead, .stack { display: grid; grid-template-columns: minmax(0, 1fr) 112px; column-gap: 14px; }
+.colhead { margin-bottom: 8px; }
+.colhead span { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: 0.1em; color: var(--o0); }
+.colhead span + span { text-align: center; }
+.stack { grid-template-rows: repeat(7, auto); }
+.cell { grid-column: 1; position: relative; min-width: 0; }
+.cell:not(:last-child) { padding-bottom: 30px; }
+.layer {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 14px;
+  width: 100%; text-align: left; cursor: pointer;
+  background: var(--mantle); border: 1px solid var(--s1); padding: 10px 14px 10px 10px;
+}
+.layer:hover { border-color: var(--lc); }
+.layer[aria-pressed="true"] { background: var(--s0); border-color: var(--lc); box-shadow: inset 3px 0 0 var(--lc); }
+.ico { width: 64px; height: 64px; border: 1px solid var(--s1); background: var(--crust); color: var(--lc); display: grid; place-items: center; }
+.ico svg, .bigico svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+.lname { font: 700 15px var(--font-display); }
+.lnum { color: var(--lc); margin-right: 6px; }
+.lmeta { font-size: 12.5px; color: var(--sub); }
+.lmeta b { color: var(--text); font-weight: 500; }
+.conn { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; pointer-events: none; }
+.conn::before {
+  content: ""; position: absolute; left: 41px; top: 0; bottom: 0; width: 2px;
+  background: repeating-linear-gradient(to bottom, var(--o0) 0 4px, transparent 4px 8px);
+  background-size: 2px 8px; animation: flow 0.8s linear infinite;
+}
+.conn span { position: absolute; left: 58px; top: 0; line-height: 30px; font: 500 11px var(--font-display); color: var(--o0); }
+@keyframes flow { to { background-position: 0 8px; } }
+
+.tcp {
+  grid-column: 2; margin-bottom: 30px; min-width: 0; cursor: pointer;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 2px;
+  background: var(--mantle); border: 1px solid var(--s1); padding: 8px 6px; font: 600 12px var(--font-display);
+}
+.tcp[data-last] { margin-bottom: 0; }
+.tcp small { font: 400 11px var(--font-body); color: var(--sub); }
+.tcp:hover { border-color: var(--lc); }
+.tcp.hl { border-color: var(--lc); }
+.tcp[aria-pressed="true"] { background: var(--s0); border-color: var(--lc); box-shadow: inset 0 3px 0 var(--lc); }
+
+.detail { background: var(--mantle); border: 1px solid var(--s1); padding: 22px; position: sticky; top: 16px; min-width: 0; }
+.dhead { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 18px; }
+.bigico { width: 96px; height: 96px; border: 1px solid var(--lc); background: var(--crust); color: var(--lc); display: grid; place-items: center; }
+.dkick { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: 0.1em; color: var(--lc); }
+.dhead h2 { font: 700 22px/1.2 var(--font-display); margin: 2px 0 6px; }
+.badge { display: inline-block; font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid var(--lc); color: var(--lc); padding: 2px 8px; margin: 0 6px 4px 0; }
+.detail h3 { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: 0.1em; color: var(--o0); margin: 18px 0 6px; }
+.detail p { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12.5px var(--font-display); background: var(--crust); border: 1px solid var(--s1); padding: 3px 8px; }
+button.chip { cursor: pointer; }
+button.chip:hover { border-color: var(--lc); }
+.terms { margin: 0; display: grid; gap: 8px; }
+.terms dt { font: 600 13px var(--font-display); color: var(--text); }
+.terms dd { margin: 0; color: var(--sub); font-size: 14px; }
+.navrow { display: flex; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--s1); flex-wrap: wrap; }
+.nb { background: var(--crust); border: 1px solid var(--s1); padding: 8px 12px; font: 500 12.5px var(--font-display); cursor: pointer; }
+.nb:hover:not(:disabled) { border-color: var(--c5); }
+.nb:disabled { opacity: 0.4; cursor: default; }
+
+.stage[hidden], .enc[hidden] { display: none; }
+.enc { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; }
+.steps { display: grid; gap: 8px; }
+.dirswitch { display: flex; border: 1px solid var(--s1); margin-bottom: 8px; }
+.dirswitch button { flex: 1; background: var(--mantle); border: 0; padding: 8px 6px; font: 600 12px var(--font-display); cursor: pointer; color: var(--sub); }
+.dirswitch button[aria-pressed="true"] { background: var(--s0); color: var(--text); box-shadow: inset 0 -2px 0 var(--c4); }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; background: var(--mantle); border: 1px solid var(--s1); padding: 8px 10px; cursor: pointer; }
+.step:hover { border-color: var(--lc); }
+.step[aria-pressed="true"] { background: var(--s0); border-color: var(--lc); box-shadow: inset 3px 0 0 var(--lc); }
+.step i { font: 700 13px var(--font-display); font-style: normal; color: var(--lc); border: 1px solid var(--lc); width: 34px; height: 34px; display: grid; place-items: center; }
+.step b { font: 600 13px var(--font-display); display: block; }
+.step span { font-size: 12.5px; color: var(--sub); }
+.viz { background: var(--mantle); border: 1px solid var(--s1); padding: 22px; min-width: 0; }
+.viz h2 { font: 700 20px/1.25 var(--font-display); margin: 0 0 4px; }
+.viz .what { color: var(--sub); margin: 0 0 18px; }
+.pdu { display: flex; min-height: 72px; background: var(--crust); border: 1px solid var(--s1); overflow-x: auto; }
+.seg {
+  display: grid; place-items: center; text-align: center; padding: 6px 10px; min-width: 64px; flex: var(--w, 1) 1 0;
+  font: 600 12px var(--font-display);
+  background: color-mix(in srgb, var(--lc) 24%, var(--mantle)); border-bottom: 4px solid var(--lc); border-right: 1px solid var(--base);
+  animation: pop 0.3s ease-out;
+}
+.seg small { display: block; font: 400 11px var(--font-body); color: var(--sub); }
+.seg.dim { opacity: 0.35; }
+@keyframes pop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.bits { font: 500 13px/1.6 var(--font-display); color: var(--c3); word-break: break-all; background: var(--crust); border: 1px solid var(--s1); padding: 14px; }
+.ftable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 18px; border: 1px solid var(--s1); }
+.ftable div { padding: 7px 12px; border-bottom: 1px solid var(--s1); font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+.ftable div:nth-child(odd) { color: var(--sub); border-right: 1px solid var(--s1); }
+.ftable div:nth-last-child(-n + 2) { border-bottom: 0; }
+.note { margin-top: 16px; padding: 10px 14px; border-left: 3px solid var(--c2); background: var(--crust); font-size: 13.5px; color: var(--sub); }
+.pdunames { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+
+@media (max-width: 860px) {
+  .stage, .enc { grid-template-columns: minmax(0, 1fr); }
+  .detail { position: static; }
+}
+@media (max-width: 520px) {
+  .colhead, .stack { grid-template-columns: minmax(0, 1fr) 84px; column-gap: 10px; }
+  .layer { grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 8px; }
+  .ico { width: 52px; height: 52px; }
+  .conn::before { left: 33px; }
+  .conn span { left: 48px; }
+  .dhead { grid-template-columns: 72px minmax(0, 1fr); }
+  .bigico { width: 72px; height: 72px; }
+  .detail, .viz { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conn::before, .seg { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Modelo OSI y TCP/IP</h1>
+    <p class="lede">Elegí una capa para ver qué hace, qué dispositivo la representa y con qué protocolos trabaja. A la derecha de cada grupo de capas OSI está su equivalente en TCP/IP.</p>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Vistas">
+    <button class="tab" role="tab" id="tab-capas" data-tab="capas" aria-selected="true">Capas</button>
+    <button class="tab" role="tab" id="tab-encapsulacion" data-tab="encapsulacion" aria-selected="false">Encapsulación</button>
+  </div>
+  <section id="view-capas" class="stage" aria-labelledby="tab-capas">
+    <div>
+      <div class="colhead"><span>Modelo OSI (7 capas)</span><span>TCP/IP</span></div>
+      <div id="stack" class="stack"></div>
+    </div>
+    <aside id="detail" class="detail" aria-live="polite"></aside>
+  </section>
+  <section id="view-encapsulacion" class="enc" aria-labelledby="tab-encapsulacion" hidden>
+    <div>
+      <div class="dirswitch" role="group" aria-label="Dirección">
+        <button id="dir-tx" data-dir="tx" aria-pressed="true">Emisor</button>
+        <button id="dir-rx" data-dir="rx" aria-pressed="false">Receptor</button>
+      </div>
+      <div id="steps" class="steps"></div>
+    </div>
+    <div id="viz" class="viz" aria-live="polite"></div>
+  </section>
+</div>
+<script>
+const ICONS = {
+  app: '<svg viewBox="0 0 48 48"><rect x="5" y="8" width="38" height="32"/><line x1="5" y1="16" x2="43" y2="16"/><line x1="11" y1="24" x2="31" y2="24"/><line x1="11" y1="31" x2="24" y2="31"/></svg>',
+  pres: '<svg viewBox="0 0 48 48"><polyline points="18,13 7,24 18,35"/><polyline points="30,13 41,24 30,35"/><line x1="27" y1="10" x2="21" y2="38"/></svg>',
+  session: '<svg viewBox="0 0 48 48"><rect x="4" y="15" width="14" height="18"/><rect x="30" y="15" width="14" height="18"/><line x1="18" y1="21" x2="30" y2="21"/><polyline points="26,17 30,21 26,25"/><line x1="30" y1="28" x2="18" y2="28"/><polyline points="22,24 18,28 22,32"/></svg>',
+  transport: '<svg viewBox="0 0 48 48"><rect x="5" y="9" width="38" height="30"/><line x1="5" y1="19" x2="43" y2="19"/><line x1="5" y1="29" x2="43" y2="29"/><line x1="18" y1="9" x2="18" y2="19"/><line x1="32" y1="9" x2="32" y2="19"/><line x1="11" y1="19" x2="11" y2="29"/><line x1="25" y1="19" x2="25" y2="29"/><line x1="38" y1="19" x2="38" y2="29"/><line x1="18" y1="29" x2="18" y2="39"/><line x1="32" y1="29" x2="32" y2="39"/></svg>',
+  network: '<svg viewBox="0 0 48 48"><rect x="5" y="28" width="38" height="11"/><line x1="12" y1="28" x2="12" y2="17"/><line x1="36" y1="28" x2="36" y2="17"/><polyline points="7,22 12,17 17,22"/><polyline points="31,22 36,17 41,22"/><rect x="14" y="32" width="4" height="3"/><rect x="21" y="32" width="4" height="3"/></svg>',
+  datalink: '<svg viewBox="0 0 48 48"><rect x="4" y="19" width="40" height="14"/><rect x="9" y="24" width="5" height="5"/><rect x="17" y="24" width="5" height="5"/><rect x="25" y="24" width="5" height="5"/><rect x="33" y="24" width="5" height="5"/><line x1="12" y1="10" x2="36" y2="10"/><polyline points="32,6 36,10 32,14"/><line x1="12" y1="42" x2="36" y2="42"/><polyline points="16,38 12,42 16,46"/></svg>',
+  physical: '<svg viewBox="0 0 48 48"><rect x="4" y="10" width="40" height="26"/><rect x="9" y="16" width="12" height="12"/><rect x="26" y="16" width="6" height="6"/><rect x="36" y="18" width="8" height="10"/><line x1="12" y1="36" x2="12" y2="43"/><line x1="18" y1="36" x2="18" y2="43"/><line x1="24" y1="36" x2="24" y2="43"/><line x1="30" y1="36" x2="30" y2="43"/></svg>'
+};
+
+const LAYERS = [
+  {
+    n: 7, name: 'Aplicación', color: 'var(--c7)', icon: 'app', tcp: 'app', short: 'Datos',
+    device: 'Navegador y servidor web',
+    pdu: 'Datos',
+    addressing: 'Nombres de host y URL (resueltos por DNS)',
+    fn: 'Es el punto de acceso de las aplicaciones a la red. Define cómo un cliente y un servidor intercambian mensajes: qué se pide, qué se responde y en qué formato.',
+    protocols: ['HTTP', 'HTTPS', 'DNS', 'DHCP', 'SMTP', 'IMAP', 'POP3', 'FTP', 'SSH'],
+    devices: ['Navegador (cliente)', 'Servidor web (servidor)', 'Proxy', 'WAF (Web Application Firewall, filtra tráfico HTTP)'],
+    example: 'El navegador arma el pedido "GET / HTTP/1.1" para pedir una página al servidor.',
+    terms: [
+      ['Cliente / servidor', 'El cliente pide un servicio; el servidor lo ofrece y responde.'],
+      ['DNS', 'Domain Name System: traduce nombres como ejemplo.com a direcciones IP.'],
+      ['HTTP', 'HyperText Transfer Protocol: protocolo para pedir y enviar páginas web. HTTPS es HTTP cifrado con TLS.']
+    ]
+  },
+  {
+    n: 6, name: 'Presentación', color: 'var(--c6)', icon: 'pres', tcp: 'app', short: 'Datos',
+    device: 'Biblioteca de cifrado y codificación (software)',
+    pdu: 'Datos',
+    addressing: 'No agrega direcciones',
+    fn: 'Traduce los datos a un formato que ambos extremos entiendan: codifica caracteres, comprime y cifra, para que lo que envía una aplicación pueda leerlo la otra.',
+    protocols: ['TLS / SSL', 'UTF-8', 'ASCII', 'MIME', 'JPEG', 'PNG', 'MPEG'],
+    devices: ['Bibliotecas de cifrado (por ejemplo OpenSSL)', 'Códecs de imagen, audio y video'],
+    example: 'TLS cifra el pedido HTTP para que nadie en el camino pueda leerlo. En la práctica TLS se suele asociar a esta capa, pero en TCP/IP lo implementa la propia aplicación.',
+    terms: [
+      ['Cifrado', 'Transformar los datos con una clave para que solo el destinatario pueda leerlos.'],
+      ['Codificación', 'Regla que convierte caracteres en bytes (por ejemplo UTF-8).'],
+      ['Compresión', 'Reducir el tamaño de los datos antes de enviarlos.'],
+      ['TLS', 'Transport Layer Security: protocolo de cifrado que usa HTTPS.']
+    ]
+  },
+  {
+    n: 5, name: 'Sesión', color: 'var(--c5)', icon: 'session', tcp: 'app', short: 'Datos',
+    device: 'Gestor de sesiones (sistema operativo / middleware)',
+    pdu: 'Datos',
+    addressing: 'Identificadores de sesión',
+    fn: 'Abre, mantiene y cierra el diálogo entre dos aplicaciones. Puede usar puntos de control para reanudar una transferencia interrumpida.',
+    protocols: ['NetBIOS', 'RPC', 'SIP', 'PPTP'],
+    devices: ['Software del sistema operativo', 'Middleware (software intermedio entre aplicaciones)'],
+    example: 'Una videollamada SIP establece la sesión, la mantiene mientras dura y la cierra al colgar.',
+    terms: [
+      ['Sesión', 'Diálogo con inicio, desarrollo y fin entre dos aplicaciones.'],
+      ['RPC', 'Remote Procedure Call: ejecutar una función en otra máquina como si fuera local.'],
+      ['SIP', 'Session Initiation Protocol: inicia y termina llamadas de voz y video.']
+    ]
+  },
+  {
+    n: 4, name: 'Transporte', color: 'var(--c4)', icon: 'transport', tcp: 'transport', short: 'Segmento',
+    device: 'Firewall con estado y balanceador de carga (nivel 4)',
+    pdu: 'Segmento (TCP) o datagrama (UDP)',
+    addressing: 'Puertos (números de 16 bits, de 0 a 65535)',
+    fn: 'Lleva los datos entre procesos de dos equipos. Divide los datos en segmentos. TCP agrega conexión, orden, control de flujo y retransmisión de lo perdido; UDP los envía sin garantías pero más rápido.',
+    protocols: ['TCP', 'UDP', 'SCTP'],
+    devices: ['Firewall con estado (stateful: sigue el estado de cada conexión)', 'Balanceador de carga L4 (reparte conexiones entre servidores)'],
+    example: 'Tu navegador usa un puerto de origen alto (por ejemplo 49152) y le habla al puerto 80 (HTTP) o 443 (HTTPS) del servidor.',
+    terms: [
+      ['Puerto', 'Número que identifica a qué aplicación del equipo va dirigido el tráfico.'],
+      ['Three-way handshake', 'Saludo de TCP en tres pasos (SYN, SYN-ACK, ACK) para abrir una conexión.'],
+      ['Control de flujo', 'Mecanismo para que el emisor no sature al receptor.'],
+      ['Retransmisión', 'Reenviar un segmento que no fue confirmado.']
+    ]
+  },
+  {
+    n: 3, name: 'Red', color: 'var(--c3)', icon: 'network', tcp: 'internet', short: 'Paquete',
+    device: 'Router',
+    pdu: 'Paquete',
+    addressing: 'Dirección IP (IPv4 de 32 bits, IPv6 de 128 bits)',
+    fn: 'Direcciona de forma lógica y elige el camino (enrutamiento) para llevar los paquetes entre redes distintas, de origen a destino.',
+    protocols: ['IPv4', 'IPv6', 'ICMP', 'IPsec', 'OSPF', 'BGP'],
+    devices: ['Router', 'Switch de capa 3 (enruta entre VLAN)'],
+    example: 'El router mira la IP destino, consulta su tabla de rutas y reenvía el paquete al siguiente salto. La IP destino no cambia en el camino.',
+    terms: [
+      ['Enrutamiento', 'Decidir por qué interfaz sale cada paquete según una tabla de rutas.'],
+      ['TTL', 'Time To Live: contador que baja 1 en cada router; si llega a 0 el paquete se descarta.'],
+      ['ICMP', 'Internet Control Message Protocol: mensajes de control y error; lo usa el comando ping.'],
+      ['Salto (hop)', 'Cada router que atraviesa un paquete.']
+    ]
+  },
+  {
+    n: 2, name: 'Enlace de datos', color: 'var(--c2)', icon: 'datalink', tcp: 'link', short: 'Trama',
+    device: 'Switch',
+    pdu: 'Trama (frame)',
+    addressing: 'Dirección MAC (48 bits)',
+    fn: 'Entrega tramas entre equipos de la misma red local. Agrega direcciones físicas (MAC) y un código para detectar errores. Se divide en dos subcapas: LLC y MAC.',
+    protocols: ['Ethernet (IEEE 802.3)', 'Wi-Fi (IEEE 802.11)', 'PPP', 'VLAN (802.1Q)', 'STP', 'ARP (entre capas 2 y 3)'],
+    devices: ['Switch', 'Bridge (puente)', 'Punto de acceso Wi-Fi', 'Tarjeta de red (su parte MAC)'],
+    example: 'El switch lee la MAC destino de la trama y la envía solo por el puerto donde está ese equipo.',
+    terms: [
+      ['MAC', 'Media Access Control: dirección física de 48 bits de cada interfaz de red.'],
+      ['LAN', 'Local Area Network: red local, por ejemplo la de una casa u oficina.'],
+      ['FCS', 'Frame Check Sequence: código al final de la trama que permite detectar errores.'],
+      ['VLAN', 'Red local virtual: separa lógicamente equipos que comparten un mismo switch.'],
+      ['ARP', 'Address Resolution Protocol: averigua qué MAC corresponde a una IP.']
+    ]
+  },
+  {
+    n: 1, name: 'Física', color: 'var(--c1)', icon: 'physical', tcp: 'link', short: 'Bits',
+    device: 'Tarjeta de red (NIC) y medio de transmisión',
+    pdu: 'Bits',
+    addressing: 'No usa direcciones',
+    fn: 'Transmite bits crudos como señales eléctricas, pulsos de luz u ondas de radio por un medio físico. Define conectores, cables, voltajes y velocidades.',
+    protocols: ['Ethernet PHY (10/100/1000BASE-T)', 'Fibra óptica', 'Wi-Fi PHY (802.11)', 'Bluetooth', 'DSL', 'USB'],
+    devices: ['Tarjeta de red (NIC)', 'Cable UTP y fibra óptica', 'Hub', 'Repetidor'],
+    example: 'La tarjeta de red convierte la trama en señales eléctricas que viajan por el cable hacia el puerto del switch.',
+    terms: [
+      ['NIC', 'Network Interface Card: placa que conecta un equipo a la red.'],
+      ['UTP', 'Unshielded Twisted Pair: cable de cobre de pares trenzados sin blindaje.'],
+      ['Hub', 'Repite la señal que recibe por todos sus puertos, sin distinguir destinos.'],
+      ['Medio', 'Material por donde viaja la señal: cobre, fibra o aire.']
+    ]
+  }
+];
+
+const TCPIP = [
+  {
+    id: 'app', name: 'Aplicación', color: 'var(--c7)', osi: [7, 6, 5], pdu: 'Datos / mensaje',
+    fn: 'Reúne lo que OSI separa en aplicación, presentación y sesión. Cada aplicación se ocupa por sí misma del formato, el cifrado y la sesión.',
+    protocols: ['HTTP', 'HTTPS', 'DNS', 'DHCP', 'SMTP', 'IMAP', 'FTP', 'SSH', 'TLS']
+  },
+  {
+    id: 'transport', name: 'Transporte', color: 'var(--c4)', osi: [4], pdu: 'Segmento (TCP) o datagrama (UDP)',
+    fn: 'Equivale a la capa 4 de OSI: comunicación extremo a extremo entre procesos, identificados por puertos.',
+    protocols: ['TCP', 'UDP', 'SCTP']
+  },
+  {
+    id: 'internet', name: 'Internet', color: 'var(--c3)', osi: [3], pdu: 'Paquete (datagrama IP)',
+    fn: 'Equivale a la capa 3 de OSI: direccionamiento IP y enrutamiento entre redes.',
+    protocols: ['IPv4', 'IPv6', 'ICMP', 'IPsec']
+  },
+  {
+    id: 'link', name: 'Enlace / acceso a red', color: 'var(--c2)', osi: [2, 1], pdu: 'Trama y bits',
+    fn: 'Reúne enlace de datos y física. La RFC 1122 la llama capa de enlace; otros textos la llaman acceso a red o interfaz de red. Algunos libros la dividen en dos y hablan de un modelo de 5 capas.',
+    protocols: ['Ethernet', 'Wi-Fi (802.11)', 'PPP', 'ARP']
+  }
+];
+
+const FIELDS = {
+  tcp: [
+    ['Puerto origen', '49152'], ['Puerto destino', '80 (HTTP)'], ['Número de secuencia', '1 (ordena los bytes)'],
+    ['Número de ACK', '1 (confirma lo recibido)'], ['Flags', 'PSH, ACK'], ['Ventana', '64240 (control de flujo)'], ['Checksum', 'calculado']
+  ],
+  ip: [
+    ['Versión', '4'], ['IP origen', '192.168.1.10'], ['IP destino', '203.0.113.10'],
+    ['TTL', '64'], ['Protocolo', '6 (TCP)'], ['Checksum de cabecera', 'calculado']
+  ],
+  eth: [
+    ['MAC destino', '00:1a:2b:3c:4d:5e (el router)'], ['MAC origen', '08:00:27:aa:bb:cc'],
+    ['EtherType', '0x0800 (IPv4)'], ['FCS (cola)', 'CRC-32 calculado']
+  ],
+  data: [['Contenido', 'GET / HTTP/1.1'], ['Cabecera', 'ninguna agregada por la red']]
+};
+
+const PARTS = {
+  eth: { label: 'Cabecera Ethernet', size: '14 B', w: 1.2, color: 'var(--c2)' },
+  ip: { label: 'Cabecera IP', size: '20 B mín.', w: 1.5, color: 'var(--c3)' },
+  tcp: { label: 'Cabecera TCP', size: '20 B mín.', w: 1.5, color: 'var(--c4)' },
+  data: { label: 'Datos HTTP', size: 'N bytes', w: 2.4, color: 'var(--c7)' },
+  fcs: { label: 'FCS', size: '4 B', w: 0.8, color: 'var(--c2)' }
+};
+
+const TX = [
+  { layer: 7, title: 'Aplicación genera los datos', pdu: 'Datos', parts: ['data'], focus: 'data', color: 'var(--c7)',
+    what: 'La aplicación arma el mensaje. Todavía no hay direcciones ni puertos.' },
+  { layer: 4, title: 'Transporte agrega la cabecera TCP', pdu: 'Segmento', parts: ['tcp', 'data'], focus: 'tcp', color: 'var(--c4)',
+    what: 'TCP agrega puertos, numeración y control de errores para entregar los datos al proceso correcto.' },
+  { layer: 3, title: 'Red agrega la cabecera IP', pdu: 'Paquete', parts: ['ip', 'tcp', 'data'], focus: 'ip', color: 'var(--c3)',
+    what: 'IP agrega las direcciones de origen y destino para poder cruzar redes.' },
+  { layer: 2, title: 'Enlace agrega cabecera y cola', pdu: 'Trama', parts: ['eth', 'ip', 'tcp', 'data', 'fcs'], focus: 'eth', color: 'var(--c2)',
+    what: 'Ethernet agrega las MAC del siguiente salto y el FCS al final. La MAC destino es la del router, no la del servidor final.' },
+  { layer: 1, title: 'Física envía los bits', pdu: 'Bits', parts: [], focus: null, color: 'var(--c1)',
+    what: 'La tarjeta de red convierte la trama en señales por el medio. Se muestran los primeros bytes: la MAC destino.' }
+];
+
+const RX = [
+  { layer: 1, title: 'Física recibe los bits', pdu: 'Bits', parts: [], focus: null, color: 'var(--c1)',
+    what: 'La tarjeta de red interpreta las señales y reconstruye la trama.' },
+  { layer: 2, title: 'Enlace verifica y quita Ethernet', pdu: 'Trama', parts: ['eth', 'ip', 'tcp', 'data', 'fcs'], focus: 'eth', color: 'var(--c2)', dim: ['eth', 'fcs'],
+    what: 'Comprueba que la MAC destino sea la propia y que el FCS no indique errores. Luego descarta cabecera y cola.' },
+  { layer: 3, title: 'Red verifica y quita IP', pdu: 'Paquete', parts: ['ip', 'tcp', 'data'], focus: 'ip', color: 'var(--c3)', dim: ['ip'],
+    what: 'Comprueba que la IP destino sea la propia y descarta la cabecera IP.' },
+  { layer: 4, title: 'Transporte lee el puerto y quita TCP', pdu: 'Segmento', parts: ['tcp', 'data'], focus: 'tcp', color: 'var(--c4)', dim: ['tcp'],
+    what: 'Lee el puerto destino (80), reordena y confirma los datos, y los entrega a la aplicación que escucha en ese puerto.' },
+  { layer: 7, title: 'Aplicación recibe los datos', pdu: 'Datos', parts: ['data'], focus: 'data', color: 'var(--c7)',
+    what: 'El servidor web recibe el pedido y puede responder siguiendo el camino inverso.' }
+];
+
+const BITS = '00000000 00011010 00101011 00111100 01001101 01011110 …';
+
+const state = { tab: 'capas', sel: { kind: 'osi', id: 4 }, dir: 'tx', step: 0 };
+const $ = (id) => document.getElementById(id);
+const layerOf = (n) => LAYERS.find((l) => l.n === n);
+const tcpOf = (id) => TCPIP.find((t) => t.id === id);
+
+function chips(list) {
+  return '<div class="chips">' + list.map((p) => '<span class="chip">' + p + '</span>').join('') + '</div>';
+}
+
+function renderStack() {
+  const rows = LAYERS.map((l, i) => {
+    const last = i === LAYERS.length - 1;
+    const pressed = state.sel.kind === 'osi' && state.sel.id === l.n;
+    const conn = last ? '' : '<div class="conn" aria-hidden="true"><span>' + l.short + '</span></div>';
+    return '<div class="cell" style="grid-row:' + (i + 1) + '">' +
+      '<button class="layer" style="--lc:' + l.color + '" data-osi="' + l.n + '" aria-pressed="' + pressed + '">' +
+      '<span class="ico" aria-hidden="true">' + ICONS[l.icon] + '</span>' +
+      '<span><span class="lname"><span class="lnum">' + l.n + '</span>' + l.name + '</span>' +
+      '<span class="lmeta" style="display:block"><b>' + l.device + '</b></span>' +
+      '<span class="lmeta" style="display:block">PDU: ' + l.pdu + '</span></span></button>' + conn + '</div>';
+  }).join('');
+  const selOsi = state.sel.kind === 'osi' ? layerOf(state.sel.id) : null;
+  const blocks = TCPIP.map((t, i) => {
+    const first = 8 - Math.max(...t.osi);
+    const span = t.osi.length;
+    const pressed = state.sel.kind === 'tcp' && state.sel.id === t.id;
+    const hl = selOsi && selOsi.tcp === t.id;
+    const last = t.osi.includes(1);
+    return '<button class="tcp' + (hl ? ' hl' : '') + '" style="--lc:' + t.color + ';grid-column:2;grid-row:' + first + ' / span ' + span + '"' +
+      (last ? ' data-last' : '') + ' data-tcp="' + t.id + '" aria-pressed="' + pressed + '">' + t.name +
+      '<small>Capas OSI ' + t.osi.join(', ') + '</small></button>';
+  }).join('');
+  $('stack').innerHTML = rows + blocks;
+}
+
+function renderDetail() {
+  const el = $('detail');
+  if (state.sel.kind === 'osi') {
+    const l = layerOf(state.sel.id);
+    const t = tcpOf(l.tcp);
+    const up = layerOf(l.n + 1);
+    const down = layerOf(l.n - 1);
+    el.style.setProperty('--lc', l.color);
+    el.innerHTML =
+      '<div class="dhead"><div class="bigico" aria-hidden="true">' + ICONS[l.icon] + '</div><div>' +
+      '<div class="dkick">Capa ' + l.n + ' · OSI</div><h2>' + l.name + '</h2>' +
+      '<span class="badge">PDU: ' + l.pdu + '</span><span class="badge">TCP/IP: ' + t.name + '</span></div></div>' +
+      '<h3>Qué hace</h3><p>' + l.fn + '</p>' +
+      '<h3>Dispositivos y componentes</h3>' + chips(l.devices) +
+      '<h3>Protocolos y estándares</h3>' + chips(l.protocols) +
+      '<h3>Direccionamiento</h3><p>' + l.addressing + '</p>' +
+      '<h3>En la práctica</h3><p>' + l.example + '</p>' +
+      '<h3>Términos</h3><dl class="terms">' + l.terms.map((x) => '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>').join('') + '</dl>' +
+      '<div class="navrow">' +
+      '<button class="nb" data-osi="' + (up ? up.n : '') + '"' + (up ? '' : ' disabled') + '>↑ ' + (up ? 'Capa ' + up.n + ' · ' + up.name : 'Sin capa superior') + '</button>' +
+      '<button class="nb" data-osi="' + (down ? down.n : '') + '"' + (down ? '' : ' disabled') + '>↓ ' + (down ? 'Capa ' + down.n + ' · ' + down.name : 'Sin capa inferior') + '</button></div>';
+  } else {
+    const t = tcpOf(state.sel.id);
+    el.style.setProperty('--lc', t.color);
+    el.innerHTML =
+      '<div class="dhead"><div class="bigico" aria-hidden="true">' + ICONS[layerOf(Math.max(...t.osi)).icon] + '</div><div>' +
+      '<div class="dkick">Capa TCP/IP</div><h2>' + t.name + '</h2><span class="badge">PDU: ' + t.pdu + '</span></div></div>' +
+      '<h3>Qué hace</h3><p>' + t.fn + '</p>' +
+      '<h3>Capas OSI que abarca</h3><div class="chips">' +
+      t.osi.map((n) => '<button class="chip" style="--lc:' + layerOf(n).color + '" data-osi="' + n + '">' + n + ' · ' + layerOf(n).name + '</button>').join('') + '</div>' +
+      '<h3>Protocolos</h3>' + chips(t.protocols) +
+      '<h3>Dato útil</h3><p>TCP/IP nació de protocolos que ya funcionaban y OSI se diseñó como modelo de referencia. Por eso TCP/IP es más simple y OSI se usa más para explicar y diagnosticar.</p>';
+  }
+}
+
+function renderLayers() {
+  renderStack();
+  renderDetail();
+}
+
+function renderEnc() {
+  const list = state.dir === 'tx' ? TX : RX;
+  const cur = list[state.step];
+  $('dir-tx').setAttribute('aria-pressed', String(state.dir === 'tx'));
+  $('dir-rx').setAttribute('aria-pressed', String(state.dir === 'rx'));
+  $('steps').innerHTML = list.map((s, i) =>
+    '<button class="step" style="--lc:' + s.color + '" data-step="' + i + '" aria-pressed="' + (i === state.step) + '">' +
+    '<i>' + s.layer + '</i><span><b>' + s.pdu + '</b><span>' + s.title + '</span></span></button>').join('');
+  let body;
+  if (cur.parts.length === 0) {
+    body = '<div class="bits" aria-label="Primeros bytes de la trama en binario">' + BITS + '</div>';
+  } else {
+    body = '<div class="pdu">' + cur.parts.map((k) => {
+      const p = PARTS[k];
+      const dim = cur.dim && cur.dim.includes(k) ? ' dim' : '';
+      return '<div class="seg' + dim + '" style="--lc:' + p.color + ';--w:' + p.w + '"><span>' + p.label + '<small>' + p.size + '</small></span></div>';
+    }).join('') + '</div>';
+  }
+  const fields = cur.focus ? '<div class="ftable">' + FIELDS[cur.focus].map((f) => '<div>' + f[0] + '</div><div>' + f[1] + '</div>').join('') + '</div>' : '';
+  const note = cur.layer === 2 && state.dir === 'tx'
+    ? '<div class="note">Ejemplo simplificado con HTTP sin cifrar. Con HTTPS, los datos irían cifrados por TLS antes de llegar a TCP. Las direcciones IP son de documentación (RFC 5737).</div>'
+    : '';
+  const next = state.step < list.length - 1;
+  $('viz').style.setProperty('--lc', cur.color);
+  $('viz').innerHTML =
+    '<div class="dkick" style="color:' + cur.color + ';font:600 11px var(--font-display);text-transform:uppercase;letter-spacing:.1em">Capa ' + cur.layer + ' · ' + cur.pdu + '</div>' +
+    '<h2>' + cur.title + '</h2><p class="what">' + cur.what + '</p>' + body + fields + note +
+    '<div class="navrow"><button class="nb" data-move="-1"' + (state.step === 0 ? ' disabled' : '') + '>← Anterior</button>' +
+    '<button class="nb" data-move="1"' + (next ? '' : ' disabled') + '>Siguiente →</button></div>';
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  $('view-capas').hidden = tab !== 'capas';
+  $('view-encapsulacion').hidden = tab !== 'encapsulacion';
+  if (tab === 'capas') renderLayers(); else renderEnc();
+}
+
+function selectOsi(n) {
+  if (!n) return;
+  state.sel = { kind: 'osi', id: Number(n) };
+  renderLayers();
+  const btn = document.querySelector('.layer[data-osi="' + n + '"]');
+  if (btn && document.activeElement && document.activeElement.closest('#detail')) btn.focus({ preventScroll: true });
+}
+
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+  setTab(b.dataset.tab);
+  try { history.replaceState(null, '', '#' + b.dataset.tab); } catch (e) {}
+}));
+
+$('view-capas').addEventListener('click', (e) => {
+  const osi = e.target.closest('[data-osi]');
+  const tcp = e.target.closest('[data-tcp]');
+  if (osi && osi.dataset.osi) selectOsi(osi.dataset.osi);
+  else if (tcp) { state.sel = { kind: 'tcp', id: tcp.dataset.tcp }; renderLayers(); }
+});
+
+$('stack').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  const btn = e.target.closest('.layer');
+  if (!btn) return;
+  e.preventDefault();
+  const n = Number(btn.dataset.osi) + (e.key === 'ArrowUp' ? 1 : -1);
+  if (n < 1 || n > 7) return;
+  state.sel = { kind: 'osi', id: n };
+  renderLayers();
+  document.querySelector('.layer[data-osi="' + n + '"]').focus();
+});
+
+$('view-encapsulacion').addEventListener('click', (e) => {
+  const dir = e.target.closest('[data-dir]');
+  const step = e.target.closest('[data-step]');
+  const move = e.target.closest('[data-move]');
+  if (dir) { state.dir = dir.dataset.dir; state.step = 0; }
+  else if (step) state.step = Number(step.dataset.step);
+  else if (move && !move.disabled) state.step += Number(move.dataset.move);
+  else return;
+  renderEnc();
+});
+
+window.addEventListener('hashchange', () => {
+  const h = location.hash.slice(1);
+  if (h === 'capas' || h === 'encapsulacion') setTab(h);
+});
+
+(function init() {
+  const h = location.hash.slice(1);
+  setTab(h === 'encapsulacion' ? 'encapsulacion' : 'capas');
+})();
+</script>
+
+</body>
+</html>
